@@ -46,5 +46,6 @@ qless = ["qless-core/*.lua"]
 [dependency-groups]
 dev = [
     "coverage==7.*",
+    "ruff==0.*",
     "testcontainers[redis]==4.*",
 ]
