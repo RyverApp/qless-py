@@ -43,16 +43,16 @@ else:
     logger.setLevel(logging.WARNING)
 
 # Our qless client
-client = qless.client(host=args.host, port=args.port)
+client = qless.Client(host=args.host, port=args.port)
 
 
 class ForgetfulWorker(threading.Thread):
     def __init__(self, *a, **kw):
         threading.Thread.__init__(self, *a, **kw)
         # This is to fake out thread-level workers
-        tmp = qless.client(host=args.host, port=args.port)
-        tmp.worker += '-' + self.getName()
-        self.q = tmp.queue('testing')
+        tmp = qless.Client(host=args.host, port=args.port)
+        tmp.worker_name += '-' + self.name
+        self.q = tmp.queues['testing']
 
     def run(self):
         while len(self.q):
@@ -80,13 +80,13 @@ if len(client.redis.keys('*')):
     print('Must begin on an empty Redis instance')
     sys.exit(1)
 
-client.config.set('heartbeat', 1)
+client.config['heartbeat'] = 1
 # This is how much CPU Redis had used /before/
 cpuBefore = client.redis.info()['used_cpu_user'] + client.redis.info()['used_cpu_sys']
 # This is how long it took to add the jobs
 putTime = -time.time()
 # Alright, let's make a bunch of jobs
-testing = client.queue('testing')
+testing = client.queues['testing']
 jids = [testing.put(qless.Job, {'test': 'benchmark', 'count': c, 'stages': args.stages}, retries=args.retries) for c in range(args.numJobs)]
 putTime += time.time()
 
@@ -111,7 +111,7 @@ def histo(l):
 
 
 # Now we'll print out some interesting stats
-stats = client.queue('testing').stats()
+stats = client.queues['testing'].stats()
 print('Wait:')
 print(f'\tCount: {stats["wait"]["count"]}')
 print('\tMean : {:f}s'.format(stats['wait']['mean']))
