@@ -2,6 +2,8 @@
 
 from common import TestQless
 
+import qless
+
 
 class TestClient(TestQless):
     """Test the client"""
@@ -24,6 +26,17 @@ class TestClient(TestQless):
         for _ in range(10):
             self.client.queues['foo'].put('Foo', {}, tags=['foo'])
         self.assertEqual(self.client.tags(), ['foo'])
+
+    def test_script_flush(self):
+        """Reloads the Lua script if Redis has lost it"""
+        self.client.queues['foo'].put('Foo', {}, jid='jid')
+        self.client.redis.script_flush()
+        self.assertEqual(self.client.jobs['jid'].jid, 'jid')
+
+    def test_host_port(self):
+        """We can connect by host and port instead of URL"""
+        options = qless.Client(host='foo', port=1234).redis.get_connection_kwargs()
+        self.assertEqual((options['host'], options['port']), ('foo', 1234))
 
     def test_unfail(self):
         """Provides access to unfail"""
@@ -66,7 +79,10 @@ class TestJobs(TestQless):
         self.assertEqual(self.client.jobs.tracked(), {'jobs': [], 'expired': {}})
         self.client.queues['foo'].put('Foo', {}, jid='jid')
         self.client.track('jid')
-        self.assertEqual(self.client.jobs.tracked()['jobs'][0].jid, 'jid')
+        job = self.client.jobs.tracked()['jobs'][0]
+        self.assertEqual(job.jid, 'jid')
+        job.cancel()
+        self.assertEqual(self.client.jobs['jid'], None)
 
     def test_tagged(self):
         """Gives us access to tagged jobs"""

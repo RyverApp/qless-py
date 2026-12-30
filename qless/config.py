@@ -21,7 +21,11 @@ class Config:
         result = self._client('config.get', option)
         if not result:
             return None
-        return json.loads(result)
+        try:
+            return json.loads(result)
+        except (TypeError, ValueError):
+            # Defaults come back as integers, and strings are stored as is
+            return result
 
     def __setitem__(self, option, value):
         return self._client('config.set', option, value)

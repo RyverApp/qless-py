@@ -267,6 +267,19 @@ class TestRecurring(TestQless):
         self.client.jobs['jid'].klass = Foo
         self.assertEqual(self.client.jobs['jid'].klass, Foo)
 
+    def test_set_klass_local(self):
+        """Setting the klass updates the job we already have"""
+        self.client.queues['foo'].recur(Job, {}, 60, jid='jid')
+        job = self.client.jobs['jid']
+        self.assertEqual(job.klass, Job)
+        job.klass = Foo
+        self.assertEqual(job.klass, Foo)
+
+    def test_no_retries(self):
+        """We can disable retries"""
+        self.client.queues['foo'].recur('Foo', {}, 60, jid='jid', retries=0)
+        self.assertEqual(self.client.jobs['jid'].retries, 0)
+
     def test_get_next(self):
         """Exposes the next time a job will run"""
         self.client.queues['foo'].recur('Foo', {}, 60, jid='jid')

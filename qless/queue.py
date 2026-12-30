@@ -87,8 +87,8 @@ class Queue:
         serviced by a worker, subsequent attempts by that worker to either
         `heartbeat` or `complete` the job should fail and return `false`.
 
-        The `priority` argument should be negative to be run sooner rather
-        than later, and positive if it's less important. The `tags` argument
+        The higher the `priority` argument, the sooner the job is run, and it
+        may be negative if it's less important. The `tags` argument
         should be a JSON array of the tags associated with the instance and
         the `valid after` argument should be in how many seconds the instance
         should be considered actionable."""
@@ -143,7 +143,7 @@ class Queue:
             'tags',
             json.dumps(tags or []),
             'retries',
-            retries or 5,
+            5 if retries is None else retries,
             'resources',
             json.dumps(resources or []),
         )

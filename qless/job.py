@@ -302,11 +302,10 @@ class RecurringJob(BaseJob):
             return self.client('recur.update', self.jid, key, json.dumps(value)) and object.__setattr__(self, 'data', value)
         if key == 'klass':
             name = value.__module__ + '.' + value.__name__
-            return (
-                self.client('recur.update', self.jid, 'klass', name)
-                and object.__setattr__(self, 'klass_name', name)
-                and object.__setattr__(self, 'klass', value)
-            )
+            if self.client('recur.update', self.jid, 'klass', name):
+                object.__setattr__(self, 'klass_name', name)
+                object.__setattr__(self, 'klass', value)
+            return
         return object.__setattr__(self, key, value)
 
     def __getattr__(self, key):

@@ -45,7 +45,7 @@ class Jobs:
     def tracked(self):
         """Return an array of job objects that are being tracked"""
         results = json.loads(self.client('track'))
-        results['jobs'] = [Job(self, **job) for job in results['jobs']]
+        results['jobs'] = [Job(self.client, **job) for job in results['jobs']]
         return results
 
     def tagged(self, tag, offset=0, count=25):
@@ -122,7 +122,7 @@ class Queues:
 class Client:
     """Basic qless client object."""
 
-    def __init__(self, url='redis://localhost:6379', hostname=None, **kwargs):
+    def __init__(self, url='redis://', hostname=None, **kwargs):
         import socket
 
         # This is our unique identifier as a worker

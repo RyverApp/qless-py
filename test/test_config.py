@@ -14,6 +14,15 @@ class TestConfig(TestQless):
         del self.client.config['foo']
         self.assertEqual(self.client.config['foo'], None)
 
+    def test_get_string(self):
+        """We can read back values that aren't JSON"""
+        self.client.config['foo'] = 'bar'
+        self.assertEqual(self.client.config['foo'], 'bar')
+
+    def test_get_builtin_default(self):
+        """We can read options that haven't been overridden"""
+        self.assertEqual(self.client.config['heartbeat'], 60)
+
     def test_get_all(self):
         """Ensure we can get all the configuration"""
         self.assertEqual(
