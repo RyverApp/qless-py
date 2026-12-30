@@ -1,4 +1,4 @@
--- Current SHA: c877b3c6a1be14244a6a9ec3219ce7f8911e84a9
+-- Current SHA: 5a1d39737576beaec31f91f154fea320ef7a1b20
 -- This is a generated file
 local Qless = {
   ns = 'ql:',
@@ -637,6 +637,7 @@ function QlessJob:complete(now, worker, queue, data, ...)
       end
       redis.call('del', QlessJob.ns .. jid)
       redis.call('del', QlessJob.ns .. jid .. '-history')
+      redis.call('zrem', 'ql:tracked', jid)
     end
     redis.call('zremrangebyscore', 'ql:completed', 0, now - history_time)
 
@@ -649,6 +650,7 @@ function QlessJob:complete(now, worker, queue, data, ...)
       end
       redis.call('del', QlessJob.ns .. jid)
       redis.call('del', QlessJob.ns .. jid .. '-history')
+      redis.call('zrem', 'ql:tracked', jid)
     end
     redis.call('zremrangebyrank', 'ql:completed', 0, (-1 - count))
 
@@ -2108,7 +2110,7 @@ function QlessRecurringJob:unrecur()
   end
 end
 function QlessWorker.deregister(...)
-  redis.call('zrem', 'ql:workers', ...)
+  return redis.call('zrem', 'ql:workers', ...)
 end
 
 function QlessWorker.counts(now, worker)
@@ -2219,6 +2221,9 @@ function QlessResource:unset(now)
 
   for _, jid in ipairs(locks) do
     local worker = unpack(redis.call('hmget', QlessJob.ns .. jid, 'worker'))
+    if worker then
+      redis.call('zrem', 'ql:w:' .. worker .. ':jobs', jid)
+    end
     Qless.job(jid):set_failed(now, 'system:fatal', 'Resource ' .. self.rid .. ' no longer exists', worker, true, true)
   end
 
