@@ -97,7 +97,7 @@ class TestWorker(TestQless):
         """Finishes running jobs, but doesn't wait for idle workers to poll again"""
         jid = self.queue.put(Slow, {})
         with tempfile.TemporaryDirectory() as workdir:
-            args = ['--host', REDIS_URL, '--path', os.path.dirname(__file__), '--workdir', workdir, '--queue', 'foo', '--workers', '2', '--interval', '60']
+            args = ['--url', REDIS_URL, '--path', os.path.dirname(__file__), '--workdir', workdir, '--queue', 'foo', '--workers', '2', '--interval', '60']
             # Importing this module in the worker mustn't start another container
             env = {**os.environ, 'REDIS_HOST': REDIS_HOST, 'REDIS_PORT': str(REDIS_PORT), 'REDIS_DB': str(REDIS_DB)}
             process = subprocess.Popen([sys.executable, '-m', 'qless.cli', *args], env=env)

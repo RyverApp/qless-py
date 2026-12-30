@@ -15,7 +15,10 @@ def main():
     parser = argparse.ArgumentParser(description='Run qless workers.')
 
     # Options specific to the client we're making
-    parser.add_argument('--host', dest='host', default='redis://localhost:6379', help='The redis:// url to connect to')
+    parser.add_argument('--url', help='The Redis URL to connect to, instead of --host, --port and --db')
+    parser.add_argument('--host', help='The Redis host to connect to (default: localhost)')
+    parser.add_argument('--port', type=int, help='The Redis port to connect to (default: 6379)')
+    parser.add_argument('--db', type=int, help='The Redis database to use (default: 0)')
     parser.add_argument('-n', '--name', default=None, type=str, help='The hostname to identify your worker as')
 
     # Options that we consume in this binary
@@ -46,6 +49,7 @@ def main():
         help='Try to resume jobs that this worker had previously been working on',
     )
     args = parser.parse_args()
+    client = connect(parser, args)
 
     # Add each of the paths to the python search path
     sys.path = [os.path.abspath(p) for p in args.path] + sys.path
@@ -79,7 +83,19 @@ def main():
         kwargs.update({'klass': 'qless.workers.greenlet.GeventWorker', 'greenlets': args.greenlets})
 
     # And now run the worker
-    ForkingWorker(args.queue, qless.Client(args.host, hostname=args.name), **kwargs).run()
+    ForkingWorker(args.queue, client, **kwargs).run()
+
+
+def connect(parser, args):
+    """Build a client from the connection arguments"""
+    options = {key: getattr(args, key) for key in ('host', 'port', 'db') if getattr(args, key) is not None}
+    if args.url is None:
+        if '://' in options.get('host', ''):
+            parser.error('--host must be a hostname, use --url to connect to a URL')
+        return qless.Client(hostname=args.name, **options)
+    if options:
+        parser.error('--url cannot be combined with --host, --port or --db')
+    return qless.Client(args.url, hostname=args.name)
 
 
 if __name__ == '__main__':
