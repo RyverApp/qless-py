@@ -1,7 +1,8 @@
-build/*
-dist/*
-qless_py.egg-info/*
 *.pyc
-htmlcov/*
 .coverage*
 .idea
+.venv
+build
+dist
+qless-py-workers
+qless_py.egg-info
