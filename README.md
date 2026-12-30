@@ -1,10 +1,11 @@
-qless [![CI](https://github.com/RyverApp/qless-py/actions/workflows/ci.yml/badge.svg)](https://github.com/RyverApp/qless-py/actions/workflows/ci.yml)
-=====
+qless-py
+========
+[![CI](https://github.com/RyverApp/qless-py/actions/workflows/ci.yml/badge.svg)](https://github.com/RyverApp/qless-py/actions/workflows/ci.yml)
+
 Qless is a powerful `Redis`-based job queueing system inspired by
 [resque](https://github.com/defunkt/resque#readme),
 but built on a collection of Lua scripts, maintained in the
-[qless-core](https://github.com/RyverApp/qless-core) repo. Be sure to check the
-changelog below.
+[qless-core](https://github.com/RyverApp/qless-core) repo.
 
 Philosophy and Nomenclature
 ===========================
@@ -17,10 +18,10 @@ complete. When it's completed, it can be put into another queue.
 
 Jobs can only be in one queue at a time. That queue is whatever queue they
 were last put in. So if a worker is working on a job, and you move it, the
-worker's request to complete the job will be ignored.
+worker's request to complete the job will raise an exception.
 
 A job can be `canceled`, which means it disappears into the ether, and we'll
-never pay it any mind every again. A job can be `dropped`, which is when a
+never pay it any mind ever again. A job can be `dropped`, which is when a
 worker fails to heartbeat or complete the job in a timely fashion, or a job
 can be `failed`, which is when a host recognizes some systematically
 problematic state about the job. A worker should only fail a job if the error
@@ -64,26 +65,29 @@ Interest piqued? Then read on!
 
 Installation
 ============
-Install from pip:
+Requires Python 3.12 or later. Install from GitHub, because the `qless-py` package on PyPI is the original SEOmoz
+version rather than this one:
 
-	pip install qless-py
+```bash
+pip install git+https://github.com/RyverApp/qless-py.git
+```
 
 Alternatively, install qless-py from source by checking it out from GitHub:
 
 ```bash
 git clone https://github.com/RyverApp/qless-py.git
 cd qless-py
-sudo pip install .
+pip install .
 ```
 
 Business Time!
 ==============
 You've read this far -- you probably want to write some code now and turn them
 into jobs. Jobs are described essentially by two pieces of information -- a
-class` and `data`. The class should have static methods that know how to
+`class` and `data`. The class should have static methods that know how to
 process this type of job depending on the queue it's in. For those thrown for
 a loop by this example, it's in reference to a
-[South Park](https://en.wikipedia.org/wiki/Gnomes_(South_Park\)) episode with a
+[South Park](https://en.wikipedia.org/wiki/Gnomes_%28South_Park%29) episode with a
 group of enterprising gnomes set on world domination through three steps: 1)
 collect underpants, 2) ? 3) profit!
 
@@ -125,18 +129,23 @@ class GnomesJob:
     # This method would be invoked at every stage
     @staticmethod
     def process(job):
-        if job['queue'] == 'underpants':
+        if job.queue_name == 'underpants':
             ...
-            job.complete('underpants')
-        elif job['queue'] == 'unknown':
+            job.complete('unknown')
+        elif job.queue_name == 'unknown':
             ...
             job.complete('profit')
-        elif job['queue'] == 'profit':
+        elif job.queue_name == 'profit':
             ...
             job.complete()
         else:
             job.fail('unknown-stage', 'What what?')
 ```
+
+Either way, your method must finish the job itself, usually by calling
+`job.complete()`. If it returns without doing so, the job stays locked until its
+heartbeat expires, and is then run again. If it raises an exception, the job is
+failed.
 
 Jobs have user data associated with them that can be modified as it goes
 through a pipeline. In general, you should make this data a dictionary, in
@@ -166,6 +175,10 @@ import qless
 client = qless.Client()
 # Connecting to a remote machine
 client = qless.Client(url='redis://foo.bar.com:1234')
+# Or by host and port
+client = qless.Client(host='foo.bar.com', port=1234)
+# With credentials and a specific database
+client = qless.Client(url='redis://user:auth@foo.bar.com:1234/2')
 ```
 
 Now, reference a queue, and start putting your gnomes to work:
@@ -205,15 +218,16 @@ This script actually forks off several subprocesses that perform the work, and
 the original process keeps tabs on them to ensure that they are all up and
 running. In the future, the parent process might also perform other sanity
 checks, but for the time being, it's just that the process is still alive. You
-can specify the `host` and `port` you want to use for the Qless server as well:
+can specify which Redis to use as well, by either host and port or URL:
 
 ```bash
-qless-py-worker --host foo.bar --port 1234 ...
+qless-py-worker --host foo.bar --port 1234 --db 2 ...
+qless-py-worker --url redis://user:auth@foo.bar:1234/2 ...
 ```
 
 In the absence of the `--workers` argument, Qless will spawn as many workers
 as there are cores on the machine. The interval specifies how often to poll
-in seconds) for work items. Future versions may have a mechanism to support
+(in seconds) for work items. Future versions may have a mechanism to support
 blocking pop.
 
 ```bash
@@ -229,15 +243,11 @@ qless-py-worker --import my.really.bigModule
 
 Filesystem
 ----------
-Previous versions of `qless-py` included a feature to have each worker process
-run in its own sandbox directory. We've removed this feature because since
-greenlets can't run in their own directory, the 'regular' and greenlet workers
-behave differently.
-
-In lieu of this behavior, each child process runs in its own sandboxed directory
-and each job is given a `sandbox` attribute which is the name of a directory for
-the sole use of that job. It's guaranteed to be clean by the time the job is
-performed, and it cleaned up afterwards.
+Each child process runs in its own sandboxed directory and each job is given a
+`sandbox` attribute which is the name of a directory for the sole use of that
+job. It's guaranteed to be clean by the time the job is performed, and it's
+cleaned up afterwards. Jobs that you pop yourself, rather than through a worker,
+don't have this attribute.
 
 For example, if you invoke:
 
@@ -271,7 +281,13 @@ qless-py-worker --workers 5 --greenlets 50
 
 Signals
 -------
-With a worker running, you can send signals to child processes to:
+You can stop a worker by sending one of these signals to the parent process:
+
+- `QUIT` - Finish the current jobs, then stop
+- `TERM` or `INT` - Stop immediately, interrupting the current jobs. They're
+	retried once their locks expire
+
+You can also send signals to child processes to:
 
 - `USR1` - Get the current stack trace in that worker
 - `USR2` - Enter a debugger in that worker
@@ -282,7 +298,7 @@ output).
 
 Resuming Jobs
 -------------
-This is an __experimental__ feature, but you can start workers `--resume` flag
+This is an __experimental__ feature, but you can start workers with the `--resume` flag
 to have the worker begin its processing with the jobs it left off with. For
 instance, during deployments, it's common to restart the worker processes, and
 the `--resume` flag has the worker first perform a check with `qless` to see
@@ -332,7 +348,7 @@ priority, the sooner it will be processed. If, for example, you get a new job
 to collect some really valuable underpants:
 
 ```python
-queue.put(qless.gnomes.GnomesJob, {'address': '123 Brief St.'}, priority=10)
+queue.put(gnomes.GnomesJob, {'address': '123 Brief St.'}, priority=10)
 ```
 
 You can also adjust a job's priority while it's waiting:
@@ -349,7 +365,7 @@ example, you just learned of an underpants heist opportunity, but you have to
 wait until later:
 
 ```python
-queue.put(qless.gnomes.GnomesJob, {}, delay=3600)
+queue.put(gnomes.GnomesJob, {}, delay=3600)
 ```
 
 It's worth noting that it's not guaranteed that this job will run at that time.
@@ -359,7 +375,7 @@ you want it to be processed very soon after the delay expires, you could also
 boost its priority:
 
 ```
-queue.put(qless.gnomes.GnomesJob, {}, delay=3600, priority=100)
+queue.put(gnomes.GnomesJob, {}, delay=3600, priority=100)
 ```
 
 Recurring Jobs
@@ -413,7 +429,7 @@ configuration to change the behavior for heartbeating, and so forth. There
 aren't a tremendous number of configuration options, but an important one is
 how long job data is kept around. Job data is expired after it has been
 completed for `jobs-history` seconds, but is limited to the last
-`jobs-history-count` completed jobs. These default to 50k jobs, and 7 days,
+`jobs-history-count` completed jobs. These default to 7 days and 50k jobs,
 but depending on volume, your needs may change. To only keep the last 500 jobs
 for up to 7 days:
 
@@ -438,7 +454,7 @@ example, jobs might be associated with customer accounts, or some other key
 that makes sense for your project.
 
 ```python
-queue.put(qless.gnomes.GnomesJob, {'tags': 'aplenty'}, tags=['12345', 'foo', 'bar'])
+queue.put(gnomes.GnomesJob, {'tags': 'aplenty'}, tags=['12345', 'foo', 'bar'])
 ```
 
 This makes them searchable in the web interface, or from code:
@@ -477,16 +493,15 @@ gist of it goes like this, though:
 
 ```python
 def callback(evt, jid):
-	print '%s => %s' % (jid, evt)
+    print(f'{jid} => {evt}')
+
 
 from functools import partial
+
 for evt in ['canceled', 'completed', 'failed', 'popped', 'put', 'stalled', 'track', 'untrack']:
-	client.events.on(evt, partial(callback, evt))
+    client.events.on(evt, partial(callback, evt))
 client.events.listen()
 ```
-
-If you're interested in, say, getting growl or campfire notifications, you
-should check out the `qless-growl` and `qless-campfire` Ruby gems.
 
 Retries
 -------
@@ -498,7 +513,7 @@ requeue jobs that do get 'stalled' up to the provided number of retries
 to retry a particular heist several times:
 
 ```python
-queue.put(qless.gnomes.GnomesJob, {}, retries=10)
+queue.put(gnomes.GnomesJob, {}, retries=10)
 ```
 
 Pop
@@ -538,6 +553,13 @@ job.complete()
 job.complete('anotherQueue')
 ```
 
+If it's too late, these raise an exception from `qless.exceptions`:
+
+- `LostLockException` - Another worker has the job now. `heartbeat` also raises
+	this if the job is no longer running
+- `InvalidJobException` - The job no longer exists, perhaps because it was canceled
+- `QlessException` - Any other error, and the base class of the other two
+
 Stats
 -----
 One of the selling points of Qless is that it keeps stats for you about your
@@ -566,88 +588,28 @@ mountable [`Sinatra`](https://www.sinatrarb.com/) app. The web app is language
 agnostic and was one of the major desires out of this project, so you should
 consider using it even if you're not planning on using the Ruby client.
 
-Changelog
-=========
-Things that have changed over time.
-
-v0.10.0
--------
-The major change was the switch to `unified` qless. This change is
-semi-incompatible. In particular, it changes the job history format but the new
-version knows how to convert the old format forward. Upgrades to your workers
-should be made from the end of pipelines towards the start. It will also be
-necessary to upgrade your `qless-web` install if you're using it.
-
-- Preempts workers running jobs for which they've lost their lock
-- Improved coverage (98%, up from 71%), all of which was worker code
-- Debugging signals
-- Resumable workers
-- Redis URL interface. When specifying a Qless client, the default is still to
-	point to `localhost:6379`, but rather than specify `host` and `port`, you
-	should provide a single `host` argument of a Redis URL format. For example,
-	`redis://user:auth@host:port/db`. Many of these parameters are optional, but
-	it seems to be the convention recently.
-
-Upgrading to qless-py 0.10.0
-============================
-Some notes, instructions and potential road blocks to the upgrade. This version
-has much better coverage, and a few added features, including stalled job
-preemption, pausable queues, unified sandboxing and the ability to use the
-cleaner web interface.
-
-Road Blocks
+Development
 ===========
-Before we talk about how to install the updated client, here are a couple
-potential road blocks that will need to be addressed before you can make the
-switch.
-
-Sandboxes
----------
-If you were using sandboxes (if using the non-greenlet client) and relying on
-using the current working directory as the sandbox, that interface has been
-done away with. The replacement is that each job comes with a `sandbox`
-attribute which is guaranteed to be a directory that exists and empty at the
-start of the job, and which is cleaned up after the job. It's a great place for
-temporary files. __This only applies if you are running a qless-worker, and not
-if you are using the Qless client directly to work on jobs.__
-
-The directories are made up of subdirectories under the directory provided as
-`--workdir`, defaulting to the current directory.
-
-Client Rename
--------------
-If you are using the `qless` client directly, all instances of `qless.client`
-will have to change to `qless.Client`. It was an unfortunate mistake that it was
-ever named `client` to begin with, but hopefully this change won't be painful.
-
-Redis Server Spec
------------------
-There was a feature request to be able to provide Redis auth credentials, and
-rather than support any new attributes to the Redis client that might come
-along, we'll now use a [Redis url](https://redis-py.readthedocs.org/en/latest/#redis.StrictRedis.from_url).
-
-For example:
-
-```python
-# Instead of this
-client = qless.Client(host='foo', port=6380)
-# Now it's this
-client = qless.Client(url='redis://foo:6380')
-```
-
-This allows users to provide auth, select a database, etc. Remember to change
-this in __worker invocations__ and __config files__.
-
-
-Installation
-============
-With an existing copy of `qless-py` checked out
+Development needs [uv](https://docs.astral.sh/uv/), `make` and
+[typos](https://github.com/crate-ci/typos). Run `make help` to list every target:
 
 ```bash
-# Get the most recent version
-git fetch
-git checkout v0.10.0
+make deps
+make check
+make test
+```
 
-# Install qless
-sudo pip install .
+The tests start their own Redis container, so Docker must be running. Use
+`REDIS_VERSION` to choose the image tag:
+
+```bash
+make test REDIS_VERSION=8-alpine
+```
+
+To use an existing Redis instead, set any of `REDIS_HOST`, `REDIS_PORT` and
+`REDIS_DB`, which default to `localhost`, `6379` and `0`. The tests __flush the
+database and script cache__, so only use one you can afford to lose:
+
+```bash
+make test REDIS_HOST=localhost REDIS_DB=9
 ```
