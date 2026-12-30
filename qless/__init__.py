@@ -1,10 +1,10 @@
 """Main qless business"""
 
+import functools
 import logging
 import pkgutil
 import time
 
-import decorator
 import redis
 import simplejson as json
 
@@ -19,15 +19,17 @@ def retry(*excepts):
     """A decorator to specify a bunch of exceptions that should be caught
     and the job retried. It turns out this comes up with relative frequency"""
 
-    @decorator.decorator
-    def new_func(func, job):
-        """No docstring"""
-        try:
-            func(job)
-        except tuple(excepts):
-            job.retry()
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(job):
+            try:
+                func(job)
+            except excepts:
+                job.retry()
 
-    return new_func
+        return wrapper
+
+    return decorator
 
 
 class Jobs:

@@ -20,12 +20,10 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "decorator==5.*",
     "gevent==26.*",
     "hiredis==3.*",
-    "psutil==7.*",
     "redis==8.*",
     "simplejson==4.*",
 ]

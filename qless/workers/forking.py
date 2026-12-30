@@ -5,8 +5,6 @@ import os
 import signal
 import sys
 
-import psutil
-
 from qless import logger, util
 
 # Internal imports
@@ -22,7 +20,7 @@ class ForkingWorker(Worker):
         # Worker class to use
         self.klass = self.kwargs.pop('klass', SerialWorker)
         # How many children to launch
-        self.count = self.kwargs.pop('workers', 0) or psutil.cpu_count()
+        self.count = self.kwargs.pop('workers', 0) or os.cpu_count()
         # A dictionary of child pids to information about them
         self.sandboxes = {}
         # Whether or not we're supposed to shutdown

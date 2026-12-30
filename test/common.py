@@ -6,7 +6,7 @@ import os
 import unittest
 
 import redis
-from testcontainers.redis import RedisContainer
+from testcontainers.community.redis import RedisContainer
 
 # Qless stuff
 import qless
