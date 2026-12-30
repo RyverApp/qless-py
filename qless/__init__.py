@@ -152,7 +152,7 @@ class Client:
         try:
             return self._lua(keys=[], args=lua_args)
         except redis.ResponseError as exc:
-            raise QlessException(str(exc))
+            raise QlessException.from_error(str(exc)) from exc
 
     def track(self, jid):
         """Begin tracking this job"""

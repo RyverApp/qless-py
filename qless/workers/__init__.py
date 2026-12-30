@@ -128,7 +128,7 @@ class Worker:
             try:
                 if job.heartbeat():
                     yield job
-            except exceptions.LostLockException:
+            except (exceptions.LostLockException, exceptions.InvalidJobException):
                 logger.exception(f'Cannot resume {job.jid}')
         while True:
             seen = False

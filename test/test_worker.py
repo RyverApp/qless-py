@@ -103,6 +103,14 @@ class TestWorker(TestQless):
         worker = Worker(['foo'], self.client, resume=[self.client.jobs[job.jid]])
         self.assertEqual(next(worker.jobs()), None)
 
+    def test_unresumable_missing(self):
+        """If a job no longer exists, we should not try to resume it"""
+        self.client.queues['foo'].put('foo', {})
+        job = self.client.queues['foo'].pop()
+        job.cancel()
+        worker = Worker(['foo'], self.client, resume=[job])
+        self.assertEqual(next(worker.jobs()), None)
+
     def test_resumable(self):
         """We should be able to find all the jobs that can be resumed"""
         # We're going to put some jobs into some queues, and pop them.

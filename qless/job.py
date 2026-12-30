@@ -11,7 +11,7 @@ import simplejson as json
 
 # Internal imports
 from qless import logger
-from qless.exceptions import LostLockException, QlessException
+from qless.exceptions import InvalidJobException, LostLockException, QlessException
 
 
 class BaseJob:
@@ -223,8 +223,11 @@ class Job(BaseJob):
         logger.debug(f'Heartbeating {self.jid} (ttl = {self.ttl})')
         try:
             self.expires_at = float(self.client('heartbeat', self.jid, self.client.worker_name, json.dumps(self.data)) or 0)
-        except QlessException:
-            raise LostLockException(self.jid)
+        except InvalidJobException:
+            raise
+        except QlessException as exc:
+            # We also lose the lock when the job is no longer running at all
+            raise LostLockException(str(exc)) from exc
         logger.debug(f'Heartbeated {self.jid} (ttl = {self.ttl})')
         return self.expires_at
 

@@ -149,6 +149,35 @@ class TestJob(TestQless):
         self.client.queues['foo'].put('Foo', {}, jid='jid')
         self.assertRaises(LostLockException, self.client.jobs['jid'].heartbeat)
 
+    def test_lost_lock(self):
+        """Raises a specific error if another worker has the job"""
+        from qless.exceptions import LostLockException
+
+        actions = {
+            'complete': lambda job: job.complete(),
+            'fail': lambda job: job.fail('group', 'message'),
+            'retry': lambda job: job.retry(),
+            'heartbeat': lambda job: job.heartbeat(),
+        }
+        for name, action in actions.items():
+            with self.subTest(name):
+                self.client.queues['foo'].put('Foo', {}, jid=name)
+                job = self.client.queues['foo'].pop()
+                job.timeout()
+                self.worker.queues['foo'].pop()
+                self.assertRaises(LostLockException, action, job)
+
+    def test_missing_job(self):
+        """Raises a specific error if the job no longer exists"""
+        from qless.exceptions import InvalidJobException
+
+        self.client.queues['foo'].put('Foo', {}, jid='jid')
+        job = self.client.queues['foo'].pop()
+        job.cancel()
+        self.assertRaises(InvalidJobException, job.heartbeat)
+        self.assertRaises(InvalidJobException, job.complete)
+        self.assertRaises(InvalidJobException, job.track)
+
     def test_track_untrack(self):
         """Exposes a track, untrack method"""
         self.client.queues['foo'].put('Foo', {}, jid='jid')
@@ -274,6 +303,15 @@ class TestRecurring(TestQless):
         self.assertEqual(job.klass, Job)
         job.klass = Foo
         self.assertEqual(job.klass, Foo)
+
+    def test_missing_job(self):
+        """Raises a specific error if the recurring job no longer exists"""
+        from qless.exceptions import InvalidJobException
+
+        self.client.queues['foo'].recur('Foo', {}, 60, jid='jid')
+        job = self.client.jobs['jid']
+        job.cancel()
+        self.assertRaises(InvalidJobException, setattr, job, 'interval', 10)
 
     def test_no_retries(self):
         """We can disable retries"""
