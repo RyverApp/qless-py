@@ -47,9 +47,7 @@ class BaseJob:
             # Get a reference to the provided klass
             object.__setattr__(self, 'klass', self._import(self.klass_name))
             return self.klass
-        raise AttributeError(
-            '{} has no attribute {}'.format(self.__class__.__module__ + '.' + self.__class__.__name__, key)
-        )
+        raise AttributeError('{} has no attribute {}'.format(self.__class__.__module__ + '.' + self.__class__.__name__, key))
 
     @staticmethod
     def reload(klass):
@@ -224,9 +222,7 @@ class Job(BaseJob):
         user data."""
         logger.debug(f'Heartbeating {self.jid} (ttl = {self.ttl})')
         try:
-            self.expires_at = float(
-                self.client('heartbeat', self.jid, self.client.worker_name, json.dumps(self.data)) or 0
-            )
+            self.expires_at = float(self.client('heartbeat', self.jid, self.client.worker_name, json.dumps(self.data)) or 0)
         except QlessException:
             raise LostLockException(self.jid)
         logger.debug(f'Heartbeated {self.jid} (ttl = {self.ttl})')
@@ -303,9 +299,7 @@ class RecurringJob(BaseJob):
         if key in ('priority', 'retries', 'interval'):
             return self.client('recur.update', self.jid, key, value) and object.__setattr__(self, key, value)
         if key == 'data':
-            return self.client('recur.update', self.jid, key, json.dumps(value)) and object.__setattr__(
-                self, 'data', value
-            )
+            return self.client('recur.update', self.jid, key, json.dumps(value)) and object.__setattr__(self, 'data', value)
         if key == 'klass':
             name = value.__module__ + '.' + value.__name__
             return (

@@ -144,9 +144,7 @@ class Client:
         if key == 'events':
             self.events = Events(self.redis)
             return self.events
-        raise AttributeError(
-            '{} has no attribute {}'.format(self.__class__.__module__ + '.' + self.__class__.__name__, key)
-        )
+        raise AttributeError('{} has no attribute {}'.format(self.__class__.__module__ + '.' + self.__class__.__name__, key))
 
     def __call__(self, command, *args):
         lua_args = [command, repr(time.time())]

@@ -152,9 +152,7 @@ class Queue:
         """Passing in the queue from which to pull items, the current time,
         when the locks for these returned items should expire, and the number
         of items to be popped off."""
-        results = [
-            Job(self.client, **job) for job in json.loads(self.client('pop', self.name, self.worker_name, count or 1))
-        ]
+        results = [Job(self.client, **job) for job in json.loads(self.client('pop', self.name, self.worker_name, count or 1))]
         if count == None:
             return (len(results) and results[0]) or None
         return results

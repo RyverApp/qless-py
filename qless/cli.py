@@ -26,9 +26,7 @@ def main():
     parser.add_argument('-d', '--workdir', default='.', help='The base work directory path')
 
     # Options specific to the worker we're instantiating
-    parser.add_argument(
-        '-w', '--workers', default=0, type=int, help='How many processes to run. Set to 0 to use all available cores'
-    )
+    parser.add_argument('-w', '--workers', default=0, type=int, help='How many processes to run. Set to 0 to use all available cores')
     parser.add_argument('-q', '--queue', action='append', default=[], help='The queues to pull work from')
 
     # Options specific to forking greenlet workers
