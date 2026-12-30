@@ -11,12 +11,19 @@ from testcontainers.community.redis import RedisContainer
 # Qless stuff
 import qless
 
-REDIS_URL = os.environ.get('REDIS_URL')
-if not REDIS_URL:
-    _CONTAINER = RedisContainer(os.environ.get('REDIS_IMAGE', 'redis:7-alpine'))
+if any(os.environ.get(name) for name in ('REDIS_HOST', 'REDIS_PORT', 'REDIS_DB')):
+    REDIS_HOST = os.environ.get('REDIS_HOST') or 'localhost'
+    REDIS_PORT = int(os.environ.get('REDIS_PORT') or 6379)
+    REDIS_DB = int(os.environ.get('REDIS_DB') or 0)
+else:
+    _CONTAINER = RedisContainer(f'redis:{os.environ.get("REDIS_VERSION") or "7-alpine"}')
     _CONTAINER.start()
     atexit.register(_CONTAINER.stop)
-    REDIS_URL = f'redis://{_CONTAINER.get_container_host_ip()}:{_CONTAINER.get_exposed_port(_CONTAINER.port)}'
+    REDIS_HOST = _CONTAINER.get_container_host_ip()
+    REDIS_PORT = int(_CONTAINER.get_exposed_port(_CONTAINER.port))
+    REDIS_DB = 0
+
+REDIS_URL = f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}'
 
 
 class TestQless(unittest.TestCase):
