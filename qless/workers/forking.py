@@ -1,6 +1,6 @@
 """A worker that forks child processes"""
 
-import errno
+import contextlib
 import os
 import signal
 import sys
@@ -41,7 +41,7 @@ class ForkingWorker(Worker):
             except OSError:  # pragma: no cover
                 logger.exception(f'Error waiting for {cpid}...')
             finally:
-                self.sandboxes.pop(pid, None)
+                self.sandboxes.pop(cpid, None)
 
     def spawn(self, **kwargs):
         """Return a new worker for a child process"""
@@ -56,51 +56,54 @@ class ForkingWorker(Worker):
 
     def run(self):
         """Run this worker"""
+        self.pid = os.getpid()
         self.signals(('TERM', 'INT', 'QUIT', 'HUP'))
         # Divide up the jobs that we have to divvy up between the workers. This
         # produces evenly-sized groups of jobs
         resume = self.divide(self.resume, self.count)
-        for index in range(self.count):
-            # The sandbox for the child worker
-            sandbox = os.path.join(os.getcwd(), 'qless-py-workers', f'sandbox-{index}')
-            cpid = os.fork()
-            if cpid:
-                logger.info(f'Spawned worker {cpid}')
-                self.sandboxes[cpid] = sandbox
-            else:  # pragma: no cover
-                # Move to the sandbox as the current working directory
-                with Worker.sandbox(sandbox):
-                    os.chdir(sandbox)
-                    self.spawn(resume=resume[index], sandbox=sandbox).run()
-                    sys.exit(0)
-
         try:
-            while not self.shutdown:
-                try:
-                    pid, status = os.wait()
-                    logger.warning(f'Worker {pid} died with status {status >> 8} from signal {status & 0xFF}')
-                    sandbox = self.sandboxes.pop(pid)
-                    cpid = os.fork()
-                    if cpid:
-                        logger.info(f'Spawned replacement worker {cpid}')
-                        self.sandboxes[cpid] = sandbox
-                    else:  # pragma: no cover
-                        with Worker.sandbox(sandbox):
-                            os.chdir(sandbox)
-                            self.spawn(sandbox=sandbox).run()
-                            sys.exit(0)
-                except OSError as e:
-                    if e.errno == errno.EINTR:
-                        continue
-                    else:
-                        raise
+            for index in range(self.count):
+                # The sandbox for the child worker
+                sandbox = os.path.join(os.getcwd(), 'qless-py-workers', f'sandbox-{index}')
+                cpid = self.fork(sandbox, resume=resume[index])
+                logger.info(f'Spawned worker {cpid}')
+
+            while self.sandboxes:
+                pid, status = os.wait()
+                logger.warning(f'Worker {pid} died with status {status >> 8} from signal {status & 0xFF}')
+                sandbox = self.sandboxes.pop(pid)
+                if not self.shutdown:
+                    cpid = self.fork(sandbox)
+                    logger.info(f'Spawned replacement worker {cpid}')
         finally:
             self.stop(signal.SIGKILL)
 
+    def fork(self, sandbox, **kwargs):
+        """Run a new worker in a child process, returning its pid"""
+        cpid = os.fork()
+        if not cpid:  # pragma: no cover
+            # Our siblings aren't ours to stop
+            self.sandboxes = {}
+            # Move to the sandbox as the current working directory
+            with Worker.sandbox(sandbox):
+                os.chdir(sandbox)
+                self.spawn(sandbox=sandbox, **kwargs).run()
+                sys.exit(0)
+        self.sandboxes[cpid] = sandbox
+        if self.shutdown:
+            # The handler may have run before it knew about this child
+            os.kill(cpid, signal.SIGQUIT)
+        return cpid
+
     def handler(self, signum, frame):  # pragma: no cover
         """Signal handler for this process"""
-        if signum in (signal.SIGTERM, signal.SIGINT, signal.SIGQUIT, signal.SIGHUP):
-            for cpid in list(self.sandboxes.keys()):
+        for cpid in list(self.sandboxes.keys()):
+            # It may have been reaped but not yet forgotten
+            with contextlib.suppress(ProcessLookupError):
                 os.kill(cpid, signum)
-            if signum != signal.SIGHUP:
-                sys.exit(0)
+        # Children inherit this handler until they register their own, at which point they have no work to finish
+        if signum == signal.SIGQUIT and os.getpid() == self.pid:
+            # Let the children finish their current jobs
+            self.shutdown = True
+        elif signum != signal.SIGHUP:
+            sys.exit(0)

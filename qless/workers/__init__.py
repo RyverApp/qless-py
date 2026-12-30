@@ -6,6 +6,7 @@ import os
 import shutil
 import signal
 import threading
+import time
 import traceback
 from contextlib import contextmanager
 
@@ -176,6 +177,13 @@ class Worker:
         """Register our signal handler"""
         for sig in signals:
             signal.signal(getattr(signal, 'SIG' + sig), self.handler)
+
+    def sleep(self):
+        """Wait until we should next poll for work, or until we're shutdown"""
+        # Python resumes an interrupted sleep once the signal handler returns, so nap instead
+        deadline = time.monotonic() + self.interval
+        while not self.shutdown and (remaining := deadline - time.monotonic()) > 0:
+            time.sleep(min(remaining, 0.5))
 
     def stop(self):
         """Mark this for shutdown"""

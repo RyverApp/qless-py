@@ -2,7 +2,6 @@
 
 import os
 import sys
-import time
 
 from . import Worker
 
@@ -33,7 +32,7 @@ class SerialWorker(Worker):
                 if not job:
                     self.jid = None
                     self.title(f'Sleeping for {self.interval:f}s', level='DEBUG')
-                    time.sleep(self.interval)
+                    self.sleep()
                 else:
                     self.jid = job.jid
                     self.title(f'Working on {job.jid} ({job.klass_name})')

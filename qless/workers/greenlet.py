@@ -78,7 +78,7 @@ class GeventWorker(Worker):
                         self.pool.start(greenlet)
                     else:
                         logger.debug(f'Sleeping for {self.interval:f}s')
-                        gevent.sleep(self.interval)
+                        self.sleep()
             except StopIteration:
                 logger.info('Exhausted jobs')
             finally:

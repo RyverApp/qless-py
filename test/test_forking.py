@@ -3,11 +3,14 @@
 # Internal imports
 import os
 import signal
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import warnings
 
-from common import TestQless
+from common import REDIS_DB, REDIS_HOST, REDIS_PORT, REDIS_URL, TestQless
 
 # The stuff we're actually testing
 from qless.workers import Worker
@@ -42,6 +45,16 @@ class CWD:
         os.kill(os.getpid(), signal.SIGKILL)
 
 
+class Slow:
+    """Takes a while to complete"""
+
+    @staticmethod
+    def foo(job):
+        """Outlive the signal that's sent once we're running"""
+        time.sleep(1)
+        job.complete()
+
+
 class PatchedForkingWorker(ForkingWorker):
     """A forking worker that doesn't register signal handlers"""
 
@@ -68,10 +81,44 @@ class TestWorker(TestQless):
         self.thread = threading.Thread(target=_run_in_background, args=(self.worker,))
         self.thread.start()
         time.sleep(0.1)
-        self.worker.shutdown = True
+        original = set(self.worker.sandboxes)
         self.queue.put(Foo, {})
-        self.thread.join(1)
+        deadline = time.time() + 5
+        while (not self.worker.sandboxes or set(self.worker.sandboxes) == original) and time.time() < deadline:
+            time.sleep(0.01)
+        self.worker.shutdown = True
+        self.assertEqual(len(self.worker.sandboxes), 1)
+        self.assertNotEqual(set(self.worker.sandboxes), original)
+        self.queue.put(Foo, {})
+        self.thread.join(2)
         self.assertFalse(self.thread.is_alive())
+
+    def test_quit(self):
+        """Finishes running jobs, but doesn't wait for idle workers to poll again"""
+        jid = self.queue.put(Slow, {})
+        with tempfile.TemporaryDirectory() as workdir:
+            args = ['--host', REDIS_URL, '--path', os.path.dirname(__file__), '--workdir', workdir, '--queue', 'foo', '--workers', '2', '--interval', '60']
+            # Importing this module in the worker mustn't start another container
+            env = {**os.environ, 'REDIS_HOST': REDIS_HOST, 'REDIS_PORT': str(REDIS_PORT), 'REDIS_DB': str(REDIS_DB)}
+            process = subprocess.Popen([sys.executable, '-m', 'qless.cli', *args], env=env)
+            try:
+                deadline = time.time() + 10
+                while self.client.jobs[jid].state != 'running' and time.time() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(self.client.jobs[jid].state, 'running')
+                process.send_signal(signal.SIGQUIT)
+                self.assertEqual(process.wait(10), 0)
+            finally:
+                process.terminate()
+                process.wait()
+        self.assertEqual(self.client.jobs[jid].state, 'complete')
+
+    def test_stop_missing(self):
+        """Forgets workers that can't be waited for"""
+        # We aren't our own child, so waiting fails
+        self.worker.sandboxes = {os.getpid(): 'sandbox'}
+        self.worker.stop(0)
+        self.assertEqual(self.worker.sandboxes, {})
 
     def test_cwd(self):
         """Should set the child's cwd appropriately"""
